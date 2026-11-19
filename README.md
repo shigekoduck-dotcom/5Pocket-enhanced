@@ -1,35 +1,46 @@
-# 5Pocket Enhanced
+<h1 align="center">5Pocket Enhanced</h1>
+
+<p align="center"><strong>GTA V from your Xbox 360 discs on a single-screen Android phone.</strong></p>
 
 <p align="center">
-  <img src="docs/images/5pocket-enhanced-banner.svg" width="1080" alt="Xbox 360 discs to ARM64 Android through static recompilation">
+  <a href="#changelog"><img src="https://img.shields.io/badge/test_build-1.2.0--r2.4-0E7490?style=flat-square" alt="Test build 1.2.0-r2.4"></a>
+  <img src="https://img.shields.io/badge/Android-ARM64-166534?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android ARM64">
+  <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-4338CA?style=flat-square" alt="GPL 3.0 or later"></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/test_build-1.2.0--r2.4-16384a?style=flat-square" alt="Current test build 1.2.0-r2.4">
-  <img src="https://img.shields.io/badge/platform-Android_ARM64-14676b?style=flat-square" alt="Platform Android ARM64">
-  <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-29445f?style=flat-square" alt="GPL 3.0 or later"></a>
+  <a href="https://t.me/xhynports"><img src="https://img.shields.io/badge/Telegram-XHYN_Ports-229ED9?style=for-the-badge&amp;logo=telegram&amp;logoColor=white" alt="XHYN Ports on Telegram"></a>
+  <a href="https://youtube.com/@xhyn_ph"><img src="https://img.shields.io/badge/YouTube-XHYN_PH-CC0000?style=for-the-badge&amp;logo=youtube&amp;logoColor=white" alt="XHYN PH on YouTube"></a>
 </p>
 
-**5Pocket Enhanced is a single-screen Android fork of FivePocket.** It adds controller tuning, graphics controls, and exportable diagnostics to FivePocket's Xbox 360 disc-based runtime. [Original project](https://github.com/marcm0de/FivePocket)
-
 <p align="center">
-  <a href="https://github.com/XHYN-PH/5Pocket-enhanced/tree/single-screen-r2.3"><strong>Source branch</strong></a>
+  <a href="https://github.com/XHYN-PH/5Pocket-enhanced/tree/single-screen-r2.3"><strong>Source</strong></a>
   · <a href="https://github.com/XHYN-PH/5Pocket-enhanced/blob/single-screen-r2.3/docs/SINGLE_SCREEN_ENHANCED.md"><strong>Build guide</strong></a>
+  · <a href="#find-your-settings"><strong>Settings</strong></a>
   · <a href="#changelog"><strong>Changelog</strong></a>
 </p>
 
-**Current test build is 1.2.0-r2.4.** The public source branch covers r2.3. Build the game-code bundle locally from your own Xbox 360 Install and Play discs. The launcher build and runtime patch are documented in the [build guide](https://github.com/XHYN-PH/5Pocket-enhanced/blob/single-screen-r2.3/docs/SINGLE_SCREEN_ENHANCED.md).
+---
 
-## How this relates to XHYN V
+## From disc to phone
 
-Both projects bring GTA V to Android with configurable controls, graphics settings, and diagnostics.
+FivePocket statically recompiles the Xbox 360 game code for ARM64. 5Pocket Enhanced builds on that runtime with single-screen controls, graphics options, and performance tools. Build the game-code bundle on your computer using your own **Install** and **Play** discs, then use **Import Game Discs** on your phone. [Upstream FivePocket](https://github.com/marcm0de/FivePocket)
 
-| Project | Game files you supply | Android runtime |
-| --- | --- | --- |
-| **5Pocket Enhanced** | Xbox 360 Install and Play discs | FivePocket's statically recompiled ARM64 runtime |
-| **XHYN V Reborn** | Compatible GTA V Legacy PC data | Native ARM64 Android port with a DXVK graphics path |
+> [!NOTE]
+> **1.2.0-r2.4** is the latest single-screen test build. The public source branch and build guide cover **r2.3**.
 
-[XHYN V Reborn](https://github.com/XHYN-PH/XHYN-V-reborn)
+## At a glance
+
+<table>
+  <tr>
+    <td width="50%"><strong>Picture</strong><br>Move the minimap to the top left, adjust filtering and mip detail on supported textures, and tune draw distance.</td>
+    <td width="50%"><strong>Controls</strong><br>Set stick dead zones and trigger thresholds for each controller, or aim on foot with your phone's gyro.</td>
+  </tr>
+  <tr>
+    <td width="50%"><strong>Performance</strong><br>Prepare known shader pipelines during loading. Track frame times with the HUD or save a benchmark to diagnostics.</td>
+    <td width="50%"><strong>Support</strong><br>Export a ZIP with runtime logs and settings from the side menu. Return to the launcher when you're done.</td>
+  </tr>
+</table>
 
 ## Find your settings
 
@@ -44,7 +55,8 @@ Open the FivePocket side menu while playing.
 | Save a diagnostic ZIP | **Settings → Support → Export Diagnostics** |
 | Go back to the launcher | **Settings → Exit to launcher** |
 
-If you hit a bug, export diagnostics while it is happening. Include your phone model, Android version, build, and the steps that led to it.
+> [!TIP]
+> If you hit a bug, export diagnostics while it is happening. Include your phone model, Android version, build, and the steps that led to it.
 
 ## Changelog
 
