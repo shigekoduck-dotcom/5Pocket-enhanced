@@ -1,4 +1,97 @@
-# FivePocket
+# 5Pocket Enhanced
+
+<p align="center">
+  <img src="docs/images/5pocket-enhanced-banner.svg" width="1080" alt="Xbox 360 discs to ARM64 Android through static recompilation">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/test_build-1.2.0--r2.4-16384a?style=flat-square" alt="Current test build 1.2.0-r2.4">
+  <img src="https://img.shields.io/badge/platform-Android_ARM64-14676b?style=flat-square" alt="Platform Android ARM64">
+  <a href="COPYING"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-29445f?style=flat-square" alt="GPL 3.0 or later"></a>
+</p>
+
+**5Pocket Enhanced is a single-screen Android fork of FivePocket.** It adds controller tuning, graphics controls, and exportable diagnostics to FivePocket's Xbox 360 disc-based runtime. [Original project](https://github.com/marcm0de/FivePocket)
+
+<p align="center">
+  <a href="https://github.com/XHYN-PH/5Pocket-enhanced/tree/single-screen-r2.3"><strong>Source branch</strong></a>
+  · <a href="https://github.com/XHYN-PH/5Pocket-enhanced/blob/single-screen-r2.3/docs/SINGLE_SCREEN_ENHANCED.md"><strong>Build guide</strong></a>
+  · <a href="#changelog"><strong>Changelog</strong></a>
+</p>
+
+**Current test build is 1.2.0-r2.4.** The public source branch covers r2.3. Build the game-code bundle locally from your own Xbox 360 Install and Play discs. The launcher build and runtime patch are documented in the [build guide](https://github.com/XHYN-PH/5Pocket-enhanced/blob/single-screen-r2.3/docs/SINGLE_SCREEN_ENHANCED.md).
+
+## How this relates to XHYN V
+
+Both projects bring GTA V to Android with configurable controls, graphics settings, and diagnostics.
+
+| Project | Game files you supply | Android runtime |
+| --- | --- | --- |
+| **5Pocket Enhanced** | Xbox 360 Install and Play discs | FivePocket's statically recompiled ARM64 runtime |
+| **XHYN V Reborn** | Compatible GTA V Legacy PC data | Native ARM64 Android port with a DXVK graphics path |
+
+[XHYN V Reborn](https://github.com/XHYN-PH/XHYN-V-reborn)
+
+## Find your settings
+
+Open the FivePocket side menu while playing.
+
+| What you want to change | Where to go |
+| --- | --- |
+| Minimap position, texture filtering, or mip detail | **Settings → Display** |
+| Draw distance and world density | **Settings → World** |
+| FPS cap, benchmark, performance HUD, or shader preparation | **Settings → Frame Rate** |
+| Controller tuning or phone gyro | **Settings → Controls** |
+| Save a diagnostic ZIP | **Settings → Support → Export Diagnostics** |
+| Go back to the launcher | **Settings → Exit to launcher** |
+
+If you hit a bug, export diagnostics while it is happening. Include your phone model, Android version, build, and the steps that led to it.
+
+## Changelog
+
+### 1.2.0-r2.4 — Online first launch
+
+- Cleared the finished transition state that could prevent the Online character creator from opening. The runtime checks for a live transition before clearing the stale value.
+- Fixed the post-creator handoff counting that stale state as a new transition. The control recovery waits for the intro cutscene to finish and checks whether the game already restored controls.
+- Kept creator startup and recovery messages in exported diagnostics. The APK and targeted host checks passed. The character preview and first tutorial objective still need phone testing.
+
+### 1.2.0-r2.3 — Top-left minimap
+
+- Moved help and tutorial messages below the minimap in the **Top left** layout.
+- Kept waypoint draws associated with the relocated minimap when unrelated draws occur between them. [Source and build notes](https://github.com/XHYN-PH/5Pocket-enhanced/tree/single-screen-r2.3)
+
+### 1.2.0-r2.2 — Disc tools
+
+- Restored **Import Game Discs** and **Verify Game Data** in the Play menu of the bundled test build, both before and after disc setup.
+
+### 1.2.0-r2.1 — Settings and launch
+
+- Fixed saving settings and starting the game with either **In background** or **Before play** selected for shader preparation.
+- Let game startup continue if its diagnostics snapshot fails.
+
+### 1.2.0-r2 — Performance and controls
+
+- Packaged the launcher and locally built game code and shaders together in the personal test build. Updates reuse the imported disc files.
+- Added **Before play** shader preparation for known pipelines, with progress and a **Skip** action. New scenes can still compile pipelines during play.
+- Added the performance HUD and benchmark. Exported results include FPS, frame-time percentiles, slow frames, renderer and GPU timings, frame cap, resolution, and thermal status.
+- Reduced repeated texture work and added filtering and mip detail settings for supported color textures.
+- Added per-controller stick dead zones, stick response curves, and trigger thresholds. Added phone gyro aiming on foot with sensitivity and recenter controls.
+- Added **Exit to launcher** and the experimental **Top left** minimap layout.
+- Made freeze detection account for the app's foreground state and active display surface. Added applied launch settings and the game-library identity to diagnostics.
+
+### 1.2.0 — First fork patches and v1922 performance build
+
+- Kept gameplay touch controls and analog input visible when a script briefly disables player control without starting a cutscene.
+- Removed the Captures shortcut, gallery, badges, and image export. Holding Select opens the side menu.
+- Added persistent native logging and ZIP export with device details, runtime settings, recent exits, and retained events.
+- Reused Vulkan staging resources for texture transfers and added counters for staging stalls.
+- Matched Android performance hints to the active FPS cap, including a **25 ms budget at 40 FPS**, and excluded pacing waits from the work-duration report.
+- Enabled experimental **70–100% Draw Distance** on the matching native runtime. It defaults to 100% and also affects traffic and pedestrian simulation range.
+- Shipped the first modified v1922 runtime as a separate game-code bundle paired with its launcher.
+
+Sustained FPS gains are unmeasured. Open items include the clothing-shop stall, menu-sound preparation, Turnip and AdrenoTools support, and separate shadow, model, and reflection settings.
+
+<details>
+<summary>Original FivePocket guide</summary>
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](COPYING)
 [![Latest release](https://img.shields.io/github/v/release/marcm0de/FivePocket?include_prereleases&label=release)](https://github.com/marcm0de/FivePocket/releases)
@@ -222,3 +315,5 @@ projects it grew from, are in [CREDITS.md](CREDITS.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security problems and takedown requests: [SECURITY.md](SECURITY.md).
 Chat with other players and get help on the [FivePocket Discord](https://discord.gg/mZvqCsxgxT) (never post game files there either).
+
+</details>
