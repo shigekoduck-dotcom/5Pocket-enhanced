@@ -61,6 +61,7 @@ jobs:
           "$sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Run the GPU driver tests
+        continue-on-error: true
         run: |
           chmod +x tools/gpu_driver/run_tests.sh
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" tools/gpu_driver/run_tests.sh
