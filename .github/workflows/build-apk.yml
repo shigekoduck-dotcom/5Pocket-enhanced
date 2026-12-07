@@ -1,0 +1,90 @@
+# Builds the APK on GitHub's runners, so no Android SDK is needed on your own machine.
+#
+# Run it from the Actions tab: "Build APK" -> "Run workflow". When it finishes, the APK is at the
+# bottom of the run's page under Artifacts.
+#
+# It applies 5pocket-custom-gpu-driver.patch when the repository does not already carry the change,
+# so this works both on a plain fork of upstream with the patch file added and on a repository that
+# already has the change committed.
+
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add custom GPU driver support, if this tree does not have it yet
+        run: |
+          set -eu
+          if [ -f tools/gpu_driver/gen_vk_shim.py ]; then
+            echo "The change is already in this repository; nothing to apply."
+            exit 0
+          fi
+          # The patch may have been added as a .patch, or inside a .zip: a phone browser often wraps
+          # a download. Either is fine, and so is any name, as long as there is one patch in it.
+          mkdir -p "$RUNNER_TEMP/patch"
+          for archive in *.zip; do
+            [ -e "$archive" ] || continue
+            echo "Unpacking $archive"
+            unzip -q -o "$archive" -d "$RUNNER_TEMP/patch"
+          done
+          patch=$(find . -maxdepth 1 -name '*.patch' -print -quit)
+          [ -n "$patch" ] || patch=$(find "$RUNNER_TEMP/patch" -name '*.patch' -print -quit)
+          if [ -z "$patch" ]; then
+            echo "::error::No GPU driver support in this tree, and no .patch file (loose or in a .zip) to apply."
+            exit 1
+          fi
+          echo "Applying $patch"
+          git apply --whitespace=nowarn "$patch"
+          # The patch is the only thing that should have changed the tree; make sure it really landed.
+          test -f tools/gpu_driver/gen_vk_shim.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'      # Android Gradle Plugin 8.7.3 needs 17
+
+      - name: Install the exact SDK pieces the build pins
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          # The NDK version is pinned in app/build.gradle.kts; any other version fails the configure step.
+          "$sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Run the GPU driver tests
+        run: |
+          chmod +x tools/gpu_driver/run_tests.sh
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" tools/gpu_driver/run_tests.sh
+
+      - name: Build the APK
+        working-directory: editions/single-screen/android
+        run: |
+          chmod +x gradlew
+          # -PpublicTestSigned signs with a debug key so the APK installs without a signing setup.
+          ./gradlew --no-daemon --stacktrace :app:assemblePublic -PpublicTestSigned
+
+      - name: Collect the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 5pocket-gpu-driver-apk
+          path: editions/single-screen/android/app/build/outputs/apk/public/*.apk
+          if-no-files-found: error
+
+      - name: Keep the build log when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            editions/single-screen/android/app/build/outputs/logs/**
+            editions/single-screen/android/app/.cxx/**/*.log
+          if-no-files-found: ignore
