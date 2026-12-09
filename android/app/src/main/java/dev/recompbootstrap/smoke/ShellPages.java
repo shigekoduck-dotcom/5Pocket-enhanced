@@ -15,8 +15,10 @@ final class ShellPages {
     /** The title at the top left: the name of the game this private build runs, as plain text. */
     static final String TITLE = "FivePocket"; // owner 2026-10-25 (the project's name; was the game's title)
     static final String TEXT_PRIVATE_BUILD = "Private build", TEXT_NO_CONTROLLER = "No controller";
-    static final String[] ABOUT_SECTIONS = {"This App", "Game Build", "Licence Notices", "Graphics Self-Test", CaptureAbout.SECTION};
-    static final int ABOUT_APP = 0, ABOUT_BUILD = 1, ABOUT_NOTICES = 2, ABOUT_SELF_TEST = 3, ABOUT_CAPTURES = 4;
+    static final String[] ABOUT_SECTIONS = {"This App", "Game Build", "Licence Notices", "Graphics Self-Test",
+            CaptureAbout.SECTION, GpuDriverAbout.SECTION, GpuDriverAbout.INSTALL_SECTION};
+    static final int ABOUT_APP = 0, ABOUT_BUILD = 1, ABOUT_NOTICES = 2, ABOUT_SELF_TEST = 3, ABOUT_CAPTURES = 4,
+            ABOUT_GPU_DRIVER = 5, ABOUT_GPU_INSTALL = 6;
     /** What A does on the Captures section while pictures wait to be copied. */
     static final String PROMPT_COPY = "Copy To Pictures";
     static final String TEXT_SELF_TEST = "Opens a graphics test screen. Android's Back returns from it.";
@@ -158,6 +160,18 @@ final class ShellPages {
 
     /** As above. capturesToCopy: A on the Captures section would copy pictures now (CaptureAbout.canCopy). */
     static void about(MenuScenes.Page page, ShellNav nav, List<String> lines, int scroll, boolean capturesToCopy) {
+        about(page, nav, lines, scroll, capturesToCopy, false, false);
+    }
+
+    /**
+     * As above, with the two GPU driver sections.
+     *
+     * driversToStep: A on the GPU Driver section would move the selection on (a driver is installed);
+     * driverInstallable: A on the Install GPU Driver section would open the file chooser (no install
+     * is running). Each prompt is left off while its A does nothing, as the Captures prompt is.
+     */
+    static void about(MenuScenes.Page page, ShellNav nav, List<String> lines, int scroll, boolean capturesToCopy,
+            boolean driversToStep, boolean driverInstallable) {
         int level = nav.level(), section = nav.column(ShellNav.ABOUT);
         page.column = ABOUT_SECTIONS;
         page.columnSelected = section;
@@ -170,6 +184,10 @@ final class ShellPages {
         // are pictures to copy, and on a text long enough to scroll.
         if (level == ShellNav.COLUMN && section == ABOUT_CAPTURES) {
             if (capturesToCopy) page.prompts.add(select(PROMPT_COPY));
+        } else if (level == ShellNav.COLUMN && section == ABOUT_GPU_DRIVER) {
+            if (driversToStep) page.prompts.add(select(GpuDriverAbout.PROMPT_NEXT));
+        } else if (level == ShellNav.COLUMN && section == ABOUT_GPU_INSTALL) {
+            if (driverInstallable) page.prompts.add(select(GpuDriverAbout.PROMPT_INSTALL));
         } else if (level == ShellNav.STRIP || (level == ShellNav.COLUMN && (section == ABOUT_SELF_TEST || aboutScrollable(lines.size())))) {
             page.prompts.add(select(SettingsPages.PROMPT_SELECT));
         }

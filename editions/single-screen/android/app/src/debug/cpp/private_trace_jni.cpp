@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "gpu_driver.h"
 #include "private_trace_arguments.h"
 #include "private_frame_surface.h"
 #include "play_mode_gate.h" // Update 1 (Sandbox): the play mode, handed to the game code before it starts
@@ -99,6 +100,20 @@ int ownedDirectory(const std::string& path){
     if(fstat(child,&info) || info.st_uid!=geteuid() || (info.st_mode&0777)!=0700){close(child);return -1;}
     return child;
 }
+}
+
+// Custom GPU driver (gpu_driver.h): when the player selected one and it opened, the renderer is
+// opened in that driver's linker namespace, so the renderer's own libvulkan resolves to the custom
+// driver instead of the one the phone shipped with. With no driver selected, or one that could not
+// be opened, driverNamespace() is nullptr and the renderer is opened exactly as it always was.
+static void useCustomDriverNamespace(android_dlextinfo& extension,const std::string& filesPath){
+    recomp::gpu::setFilesDir(filesPath.c_str());
+    void* ns=recomp::gpu::driverNamespace();
+    if(!ns)return;
+    extension.flags|=ANDROID_DLEXT_USE_NAMESPACE;
+    extension.library_namespace=static_cast<struct android_namespace_t*>(ns);
+    __android_log_print(ANDROID_LOG_INFO,"RecompPrivateTrace","LIBRARY_NAMESPACE custom-gpu-driver %s",
+        recomp::gpu::statusLine().c_str());
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -184,6 +199,7 @@ Java_dev_recompbootstrap_smoke_PrivateTraceActivity_runTrace(JNIEnv* env,jclass,
         const int fd=fcntl(descriptor,F_DUPFD_CLOEXEC,0);if(fd<0)return nullptr;
         if(!libraryFile(fd)){close(fd);return nullptr;}
         android_dlextinfo extension{};extension.flags=ANDROID_DLEXT_USE_LIBRARY_FD;extension.library_fd=fd;
+        useCustomDriverNamespace(extension,path);
         void* library=android_dlopen_ext((path+"/private-trace/"+libraryName(frameMode)).c_str(),RTLD_NOW|RTLD_LOCAL,&extension);
 #ifdef RECOMP_LOADER_OPEN_LOG
         // The build that is handed out only (CMake option RECOMP_LOADER_OPEN_LOG; the debug build's loader stays the
@@ -469,6 +485,7 @@ Java_dev_recompbootstrap_smoke_PrivateTraceActivity_checkAbi(JNIEnv* env,jclass,
     if(fd<0)return 3;
     if(!libraryFile(fd)){close(fd);return 4;}
     android_dlextinfo extension{};extension.flags=ANDROID_DLEXT_USE_LIBRARY_FD;extension.library_fd=fd;
+    useCustomDriverNamespace(extension,path);
     void* library=android_dlopen_ext((path+"/private-trace/"+LibraryName).c_str(),RTLD_NOW|RTLD_LOCAL,&extension);
     close(fd);
     if(!library)return 5;

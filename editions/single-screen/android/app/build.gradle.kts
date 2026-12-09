@@ -39,6 +39,16 @@ android {
         }
     }
 
+    // adrenotools opens a custom GPU driver by loading its hook library from
+    // getApplicationInfo().nativeLibraryDir, and Android only unpacks the APK's libraries to that
+    // directory when they are stored uncompressed. Without this, a selected driver cannot be opened
+    // and the renderer stays on the system driver (gpu_driver.h).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         debug {
             // The loader (librecomp_private_debug.so) is a normal CMake target since ship week: no switch here.

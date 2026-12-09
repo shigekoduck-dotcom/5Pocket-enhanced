@@ -1,0 +1,71 @@
+From: 5Pocket Enhanced (custom GPU driver support)
+Subject: [PATCH] expose the driver's linker namespace
+
+adrenotools_open_libvulkan loads the custom driver into a linker namespace of its own and
+hands back the libvulkan it loaded there. That is enough for an app whose own code calls
+Vulkan, but this app's renderer is a separate library that it opens itself, and that library
+links libvulkan on its own account: opened in the app's namespace it would resolve libvulkan
+to the system driver whatever the app had loaded.
+
+This adds adrenotools_open_libvulkan_ns, which is adrenotools_open_libvulkan and also hands
+back the namespace, so the renderer can be opened in it with android_dlopen_ext
+(ANDROID_DLEXT_USE_NAMESPACE). The existing function keeps its behaviour exactly.
+
+Upstream: https://github.com/bylaws/libadrenotools
+---
+--- a/include/adrenotools/driver.h	2026-11-23 20:30:04.571010903 +0800
++++ b/include/adrenotools/driver.h	2026-11-23 20:50:17.562121750 +0800
+@@ -31,6 +31,20 @@
+ void *adrenotools_open_libvulkan(int dlopenMode, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle);
+ 
+ /**
++ * @brief As adrenotools_open_libvulkan, and also hands back the linker namespace the driver was
++ * loaded into, so that another library can be loaded into the same namespace with
++ * android_dlopen_ext (ANDROID_DLEXT_USE_NAMESPACE) or linkernsbypass_namespace_dlopen.
++ *
++ * 5Pocket addition (patches/adrenotools/0001-expose-driver-namespace.patch): the game's renderer is
++ * a separate library that this app opens, and it links libvulkan itself. Loading it into this
++ * namespace is what makes its own Vulkan calls reach the custom driver; without the namespace it
++ * would resolve libvulkan to the system driver whatever the app itself loaded.
++ *
++ * @param ns Set to the namespace on success, and left alone on failure. May be nullptr.
++ */
++void *adrenotools_open_libvulkan_ns(int dlopenMode, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle, struct android_namespace_t **ns);
++
++/**
+  * @brief Imports the given CPU mapped memory range into the GSL allocator. This should then be followed by a call to vkAllocateMemory with a matching size which will return a VkDeviceMemory view over the input region
+  * @param handle Mapping handle that was returned by adrenotools_open_libvulkan
+  * @param hostPtr The host pointer to import
+--- a/src/driver.cpp	2026-11-23 20:30:04.571156150 +0800
++++ b/src/driver.cpp	2026-11-23 20:50:17.563612161 +0800
+@@ -16,7 +16,7 @@
+ #include <adrenotools/driver.h>
+ #include <unistd.h>
+ 
+-void *adrenotools_open_libvulkan(int dlopenFlags, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle) {
++static void *open_libvulkan(int dlopenFlags, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle, struct android_namespace_t **nsOut) {
+     // Bail out if linkernsbypass failed to load, this probably means we're on api < 28
+     if (!linkernsbypass_load_status())
+         return nullptr;
+@@ -90,7 +90,20 @@
+     if (!linkernsbypass_namespace_dlopen("libmain_hook.so", RTLD_GLOBAL, hookNs))
+         return nullptr;
+ 
+-    return linkernsbypass_namespace_dlopen_unique("/system/lib64/libvulkan.so", tmpLibDir, dlopenFlags, hookNs);
++    auto *loaded{linkernsbypass_namespace_dlopen_unique("/system/lib64/libvulkan.so", tmpLibDir, dlopenFlags, hookNs)};
++    // 5Pocket addition: hand the namespace back so the renderer can be loaded into it too.
++    if (loaded && nsOut)
++        *nsOut = hookNs;
++
++    return loaded;
++}
++
++void *adrenotools_open_libvulkan(int dlopenFlags, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle) {
++    return open_libvulkan(dlopenFlags, featureFlags, tmpLibDir, hookLibDir, customDriverDir, customDriverName, fileRedirectDir, userMappingHandle, nullptr);
++}
++
++void *adrenotools_open_libvulkan_ns(int dlopenFlags, int featureFlags, const char *tmpLibDir, const char *hookLibDir, const char *customDriverDir, const char *customDriverName, const char *fileRedirectDir, void **userMappingHandle, struct android_namespace_t **ns) {
++    return open_libvulkan(dlopenFlags, featureFlags, tmpLibDir, hookLibDir, customDriverDir, customDriverName, fileRedirectDir, userMappingHandle, ns);
+ }
+ 
+ bool adrenotools_import_user_mem(void *handle, void *hostPtr, uint64_t size) {

@@ -6,6 +6,56 @@ project(RecompBootstrap LANGUAGES CXX)
 # Preserve validation/fences while avoiding an unoptimized per-frame hot loop.
 set_source_files_properties(vulkan_smoke.cpp PROPERTIES COMPILE_OPTIONS "-O2")
 
+# ---------------------------------------------------------------------------- custom GPU driver
+# Loading a Vulkan driver the player chose instead of the one the phone shipped with. The library
+# that does the loading is libadrenotools (third_party/adrenotools, BSD-2-Clause, vendored with one
+# addition of ours: patches/adrenotools/0001-expose-driver-namespace.patch). Its four hook libraries
+# are SHARED targets, so Gradle packages them into the APK, and adrenotools needs them unpacked at
+# getApplicationInfo().nativeLibraryDir -- which is why the app sets useLegacyPackaging = true
+# (android/app/build.gradle.kts). Without that the hook cannot be found and the loader falls back to
+# the system driver.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../../third_party/adrenotools" adrenotools)
+
+# The Vulkan entry points this app's own code calls go through a generated forwarding layer, so the
+# Graphics Self-Test runs on the selected driver too (the game's renderer is a separate library and
+# gets the driver through its linker namespace instead; gpu_driver.h explains both). Turn this off to
+# build the app's own Vulkan code against the system driver only.
+option(RECOMP_GPU_SHIM "Route this app's own Vulkan calls through the selected GPU driver" OFF)
+
+set(gpu_shim_dir "${CMAKE_CURRENT_BINARY_DIR}/gpu_shim")
+set(gpu_shim_source "${gpu_shim_dir}/vk_shim.cpp")
+set(gpu_tools "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../../tools/gpu_driver")
+
+# The Vulkan headers of the NDK this build uses; the generator reads the entry points' real
+# signatures from them rather than carrying a copy that could fall behind the NDK.
+find_path(recomp_vulkan_include_dir "vulkan/vulkan_core.h"
+    PATHS "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include"
+          "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include"
+          "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/include"
+          "${CMAKE_SYSROOT}/usr/include"
+    NO_DEFAULT_PATH)
+
+if(RECOMP_GPU_SHIM AND NOT recomp_vulkan_include_dir)
+    message(FATAL_ERROR
+        "The GPU driver shim needs the NDK's Vulkan headers and they were not found. Build with "
+        "-DRECOMP_GPU_SHIM=OFF for the old behaviour (this app's own Vulkan calls on the system "
+        "driver), or pass -Drecomp_vulkan_include_dir=<path holding vulkan/vulkan_core.h>.")
+endif()
+
+if(RECOMP_GPU_SHIM)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_custom_command(
+        OUTPUT "${gpu_shim_source}"
+        COMMAND "${Python3_EXECUTABLE}" "${gpu_tools}/gen_vk_shim.py"
+                --headers "${recomp_vulkan_include_dir}/vulkan"
+                --symbols "${gpu_tools}/vk_entry_points.txt"
+                --out-dir "${gpu_shim_dir}"
+        DEPENDS "${gpu_tools}/gen_vk_shim.py" "${gpu_tools}/vk_entry_points.txt"
+        COMMENT "Generating the Vulkan forwarding layer for custom GPU driver support"
+        VERBATIM)
+    add_custom_target(recomp_gpu_shim_source DEPENDS "${gpu_shim_source}")
+endif()
+
 add_library(recomp_bootstrap SHARED
     guest_address_space.cpp
     guest_cooperative_executor.cpp
@@ -22,7 +72,14 @@ add_library(recomp_bootstrap SHARED
     vulkan_smoke.cpp
     xenos_command_stream.cpp
     shader_constant_upload.cpp
+    gpu_driver.cpp
 )
+
+if(RECOMP_GPU_SHIM)
+    target_sources(recomp_bootstrap PRIVATE "${gpu_shim_source}" gpu_driver_app_dir.cpp)
+    add_dependencies(recomp_bootstrap recomp_gpu_shim_source)
+    target_include_directories(recomp_bootstrap PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 
 # The self-test library shares headers with the game runtime, and those use C++20 (std::span, <bit>) since
 # September: with C++17 this target no longer compiles (ship week finding, 2026-10-05). Only this target moves to
@@ -50,8 +107,14 @@ find_library(vulkan_library vulkan REQUIRED)
 target_link_libraries(recomp_bootstrap PRIVATE
     "${android_log_library}"
     "${android_native_library}"
-    "${vulkan_library}"
+    adrenotools
+    dl
 )
+# With the shim in, this library defines the Vulkan entry points itself, so it must not also
+# link the system loader: linking both would leave which one a call reaches to the linker.
+if(NOT RECOMP_GPU_SHIM)
+    target_link_libraries(recomp_bootstrap PRIVATE "${vulkan_library}")
+endif()
 
 # The game window's loader (the library keeps its historical name; the Java classes that load it are
 # PrivateTraceActivity and ControllerCheckActivity). Built for every build type since ship week: the shipped app
@@ -60,14 +123,14 @@ target_link_libraries(recomp_bootstrap PRIVATE
 # Sources and flags are exactly those of the debug-only target it replaces, so that a Debug build of it is the
 # installed loader byte for byte except for the linker's build id (checked 2026-10-05).
 add_library(recomp_private_debug SHARED ../../debug/cpp/private_trace_jni.cpp
-    guest_address_space.cpp smoke_runtime.cpp vulkan_smoke.cpp)
+    guest_address_space.cpp smoke_runtime.cpp vulkan_smoke.cpp gpu_driver.cpp)
 target_compile_features(recomp_private_debug PRIVATE cxx_std_17)
 target_include_directories(recomp_private_debug PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/host_guest_trace")
 target_compile_definitions(recomp_private_debug PRIVATE VK_USE_PLATFORM_ANDROID_KHR=1)
 target_compile_options(recomp_private_debug PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(recomp_private_debug PRIVATE dl Threads::Threads
-    "${android_log_library}" "${android_native_library}" "${vulkan_library}")
+    "${android_log_library}" "${android_native_library}" "${vulkan_library}" adrenotools)
 set_target_properties(recomp_private_debug PROPERTIES CXX_VISIBILITY_PRESET hidden)
 # The build that is handed out is not debuggable: nobody can look into its storage, and a game library that
 # Android's linker refuses would show only as "REJECT NATIVE RUN". With this option the loader writes three log

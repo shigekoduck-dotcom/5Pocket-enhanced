@@ -12,7 +12,8 @@ Nothing here needs the game. You need your own discs only to *run* the builder.
 | `tools/host_guest_trace/`, `tools/vulkan_probe/`, `tools/rpf7_inventory/` | runtime and archive sources the builder compiles or runs |
 | `tools/xex_image/`, `tools/xmem_lzx/`, `tools/xex_info/` | small host programs: executable image decoder, LZX decompressor, header reader |
 | `patches/xenonrecomp/`, `patches/xenosrecomp/` and `tools/*recomp_patches/` | our patch queues for the two upstream translators, with their managers and tests |
-| `third_party/` | vendored FSR 1, GSR 1 and Nunito Sans with their licences |
+| `third_party/` | vendored FSR 1, GSR 1, Nunito Sans and libadrenotools with their licences |
+| `tools/gpu_driver/` | custom GPU driver support: the Vulkan forwarding layer's generator and the script that applies the change to an app tree (`docs/GPU_DRIVER.md`) |
 | `tools/release/` | release checks and packaging |
 
 ## Toolchains
@@ -44,6 +45,10 @@ python3 ../android/scripts/validate_project.py
 ```
 
 The public build refuses any asset other than its two text records (`prePublicBuild`). Sign it with your own key.
+
+Custom GPU driver support is built in and needs nothing fetched: the Vulkan forwarding layer is generated during the
+build from the NDK's own headers. `-DRECOMP_GPU_SHIM=OFF` builds the app's own Vulkan code against the system driver
+only; the game's renderer still gets a selected driver either way. See `docs/GPU_DRIVER.md`.
 
 ## The builder
 

@@ -5,8 +5,10 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.TimeZone;
 
@@ -113,6 +115,15 @@ final class AboutScreen {
     private String namesBlock = LaunchAdvice.ABOUT_CHECKING;
     /** The build that is handed out (it carries its game code): the sections use the player's words (ShipAdvice). */
     private final boolean ship = ShipApplication.playerApp();
+    /** The custom GPU drivers on this phone; null while they are read (GpuDriverAbout.READING). */
+    private List<GpuDriverStore.Installed> drivers;
+    /** The selected driver's folder name, "" for the system driver. */
+    private String driverSelected = "";
+    private boolean installingDriver;
+    /** What the last install on this visit said, or null. */
+    private String driverMessage;
+    /** The loader's line from the last game start, or null when the game has not run yet. */
+    private String driverStatus;
     /** Captures: {pictures, bytes, not yet in the shared folder}; null while they are counted. */
     private long[] captures;
     private boolean copyingCaptures;
@@ -168,13 +179,27 @@ final class AboutScreen {
         final String[] problem = new String[1];
         final String[] publicCode = new String[1];
         final Activity activity = host.activity();
-        captureResult = null;   // a new visit: the last copy's sentence has been read
+        final GpuDriverStore driverStore = driverStore();
+        final List<GpuDriverStore.Installed>[] listedDrivers = newListHolder();
+        final String[] selectedDriver = new String[1];
+        final String[] lastDriverStatus = new String[1];
+        captureResult = null;
+        driverMessage = null;   // a new visit: the last install's sentence has been read   // a new visit: the last copy's sentence has been read
         host.background(new Runnable() {
             @Override public void run() {
                 // The same look as the Play tab's (LauncherScreen.detect), so that the two tabs count alike.
                 shipReady[0] = ShipReady.remembered(apkPath, filesDir, ShipVerify.WHY_ABOUT);   // no second whole read for a tab
                 install[0] = InstallState.detect(filesDir, shipReady[0]);
                 if (ShipApplication.publicApp()) publicCode[0] = PublicGameCode.about(filesDir);
+                // A directory listing in this app's own storage: nothing here opens Vulkan.
+                try {
+                    listedDrivers[0] = driverStore.list();
+                    selectedDriver[0] = driverStore.selected();
+                    lastDriverStatus[0] = GpuDriverStatus.read(filesDir);
+                } catch (RuntimeException unreadable) {
+                    listedDrivers[0] = new java.util.ArrayList<GpuDriverStore.Installed>();
+                    selectedDriver[0] = "";
+                }
                 counted[0] = countCaptures(activity, new File(filesDir, CaptureStore.FOLDER));
                 try {
                     capabilities[0] = CapabilityScanner.load(filesDir, inputOption);
@@ -188,10 +213,136 @@ final class AboutScreen {
                 if (publicCode[0] != null) codeLine = publicCode[0];
                 namesBlock = install[0].codeBytes > 0 ? namesBlock(capabilities[0], problem[0]) : "";
                 captures = counted[0];
+                drivers = listedDrivers[0];
+                driverSelected = selectedDriver[0] == null ? "" : selectedDriver[0];
+                driverStatus = lastDriverStatus[0];
                 linesOf = -1;
                 owner.render();
             }
         });
+    }
+
+    /** The driver store for this app's own storage and this APK's native library directory. */
+    private GpuDriverStore driverStore() {
+        return new GpuDriverStore(host.filesDir(), host.activity().getApplicationInfo().nativeLibraryDir);
+    }
+
+    /** True when A on the GPU Driver section has something to do: at least one driver is installed. */
+    boolean driversToStep() {
+        return drivers != null && !drivers.isEmpty() && !installingDriver;
+    }
+
+    /** True when A on the Install GPU Driver section has something to do. */
+    boolean driverInstallable() {
+        return !installingDriver;
+    }
+
+    /**
+     * A on the GPU Driver section: moves the selection on by one (GpuDriverAbout.next) and writes it,
+     * off the UI thread. The renderer reads the selection when the game next starts; a game already
+     * running keeps the driver it opened.
+     */
+    void nextGpuDriver() {
+        if (!driversToStep()) {
+            return;
+        }
+        final String wanted = GpuDriverAbout.next(driverSelected, drivers);
+        final GpuDriverStore store = driverStore();
+        final String[] failed = new String[1];
+        host.background(new Runnable() {
+            @Override public void run() {
+                try {
+                    store.select(wanted);
+                } catch (IOException | RuntimeException refused) {
+                    failed[0] = refused.getClass().getSimpleName();
+                }
+            }
+        }, new Runnable() {
+            @Override public void run() {
+                // Read back rather than assume: with the selection unwritten, the section must not
+                // show a driver the renderer will not open.
+                driverSelected = store.selected();
+                if (failed[0] != null) driverMessage = "The selection could not be saved (" + failed[0] + ").";
+                linesOf = -1;
+                owner.render();
+            }
+        });
+    }
+
+    /** A on the Install GPU Driver section: Android's file chooser, for a driver ZIP. */
+    void installGpuDriver() {
+        if (!driverInstallable()) {
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try {
+            host.startForResult(intent, GpuDriverRoute.CODE);
+        } catch (RuntimeException noChooser) {   // a build of Android with no file chooser
+            driverMessage = "This device has no file chooser to pick a driver ZIP with.";
+            linesOf = -1;
+            owner.render();
+        }
+    }
+
+    /** The chosen ZIP, read and unpacked off the UI thread. Called by LauncherScreen. */
+    void onDriverPicked(int resultCode, Intent data) {
+        final Uri uri = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;
+        if (uri == null) {
+            driverMessage = "No ZIP was chosen.";
+            linesOf = -1;
+            owner.render();
+            return;
+        }
+        installingDriver = true;
+        driverMessage = null;
+        linesOf = -1;
+        owner.render();
+        final Activity activity = host.activity();
+        final GpuDriverStore store = driverStore();
+        final String[] folder = new String[1];
+        final String[] refusal = new String[1];
+        final List<GpuDriverStore.Installed>[] listed = newListHolder();
+        host.background(new Runnable() {
+            @Override public void run() {
+                InputStream in = null;
+                try {
+                    in = activity.getContentResolver().openInputStream(uri);
+                    if (in == null) throw new IOException("the chosen file could not be opened");
+                    folder[0] = store.importZip(in, Build.VERSION.SDK_INT);
+                } catch (GpuDriverStore.Refused refused) {
+                    refusal[0] = refused.getMessage();
+                } catch (IOException | RuntimeException failed) {
+                    refusal[0] = "That ZIP could not be read (" + failed.getClass().getSimpleName() + ").";
+                } catch (Error storage) {
+                    refusal[0] = "There was not enough storage to install that driver.";
+                } finally {
+                    if (in != null) try { in.close(); } catch (IOException ignored) { }
+                }
+                listed[0] = store.list();
+            }
+        }, new Runnable() {
+            @Override public void run() {
+                installingDriver = false;
+                drivers = listed[0];
+                driverSelected = store.selected();
+                GpuDriverStore.Installed installed = null;
+                if (folder[0] != null && drivers != null) {
+                    for (GpuDriverStore.Installed candidate : drivers) {
+                        if (candidate.folder.equals(folder[0])) installed = candidate;
+                    }
+                }
+                driverMessage = GpuDriverAbout.installed(folder[0], installed, refusal[0]);
+                linesOf = -1;
+                owner.render();
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<GpuDriverStore.Installed>[] newListHolder() {
+        return new List[1];
     }
 
     /** The same test the settings tab uses for its input option, so both scan with the same answer. */
@@ -311,11 +462,20 @@ final class AboutScreen {
      * (codeLine is then ShipAdvice.aboutBuild's). captures: CaptureAbout.text for the Captures section.
      */
     static String sectionText(int section, String versionLine, String codeLine, String namesBlock, boolean ship, String captures) {
+        return sectionText(section, versionLine, codeLine, namesBlock, ship, captures,
+                GpuDriverAbout.text(new java.util.ArrayList<GpuDriverStore.Installed>(), "", null),
+                GpuDriverAbout.installText(false, null));
+    }
+
+    /** As above, with the two GPU driver sections' texts (GpuDriverAbout). */
+    static String sectionText(int section, String versionLine, String codeLine, String namesBlock, boolean ship, String captures, String gpuDriver, String gpuInstall) {
         switch (section) {
             case ShellPages.ABOUT_APP: return versionLine + "\n" + (ship ? ShipAdvice.ABOUT_APP : "Private build - not for distribution.");
             case ShellPages.ABOUT_BUILD: return namesBlock.isEmpty() ? codeLine : codeLine + "\n\n" + namesBlock;
             case ShellPages.ABOUT_NOTICES: return Scene.reflow(ship ? licenceNoticesPlain() : licenceNotices());
             case ShellPages.ABOUT_CAPTURES: return captures;
+            case ShellPages.ABOUT_GPU_DRIVER: return gpuDriver;
+            case ShellPages.ABOUT_GPU_INSTALL: return gpuInstall;
             case ShellPages.ABOUT_GPU_TRY: return GpuSupport.tryAnywayText(false);
             default: return ShellPages.TEXT_SELF_TEST;
         }
@@ -412,7 +572,9 @@ final class AboutScreen {
             String text = section == ShellPages.ABOUT_DIAGNOSTICS
                     ? String.join("\n", Diagnostics.sectionLines(copyingDiagnostics ? "Copying\u2026" : diagnosticsResult))
                     : section == ShellPages.ABOUT_GPU_TRY ? GpuSupport.status(owner.gpu()) + "\n\n" + GpuSupport.tryAnywayText(gpuTryAnyway)
-                    : sectionText(section, versionLine, codeLine, namesBlock, ship, CaptureAbout.text(captures, copyingCaptures, captureResult));
+                    : sectionText(section, versionLine, codeLine, namesBlock, ship, CaptureAbout.text(captures, copyingCaptures, captureResult),
+                    GpuDriverAbout.text(drivers, driverSelected, driverStatus),
+                    GpuDriverAbout.installText(installingDriver, driverMessage));
             // Reworded before it is wrapped into lines: a phrase that ran over two lines could not be found afterwards.
             lines = MenuScenes.paneText(ship ? ShipWords.plain(text) : text, true, owner.measure());
             linesOf = section;
@@ -423,7 +585,8 @@ final class AboutScreen {
     /** True when the highlight can go into the text to scroll it. */
     boolean enterable() {
         int section = nav.column(ShellNav.ABOUT);
-        return section != ShellPages.ABOUT_SELF_TEST && section != ShellPages.ABOUT_CAPTURES && section != ShellPages.ABOUT_DIAGNOSTICS
+        return section != ShellPages.ABOUT_SELF_TEST && section != ShellPages.ABOUT_CAPTURES
+                && section != ShellPages.ABOUT_GPU_DRIVER && section != ShellPages.ABOUT_GPU_INSTALL && section != ShellPages.ABOUT_DIAGNOSTICS
                 && section != ShellPages.ABOUT_GPU_TRY
                 && ShellPages.aboutScrollable(lines().size());
     }
@@ -442,7 +605,7 @@ final class AboutScreen {
 
     void fill(MenuScenes.Page page) {
         List<String> shown = lines();
-        ShellPages.about(page, nav, shown, scroll, capturesToCopy(), gpuTryAnyway);
+        ShellPages.about(page, nav, shown, scroll, capturesToCopy(), gpuTryAnyway, driversToStep(), driverInstallable());
     }
 
     /** Opens a second instance of the launcher activity in its old self-test mode; Back returns here. */

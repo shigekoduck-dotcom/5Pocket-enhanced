@@ -329,3 +329,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security problems and takedown requests:
 Chat with other players and get help on the [FivePocket Discord](https://discord.gg/mZvqCsxgxT) (never post game files there either).
 
 </details>
+
+---
+
+## Custom GPU driver (this fork)
+
+This fork can load a Vulkan driver you choose — a Mesa Turnip build, for instance — instead of the
+one your phone shipped with, for this app only. No root, nothing on the phone replaced, and the
+system driver stays the default.
+
+- **About → Install GPU Driver → A** installs a driver ZIP (the `meta.json` packages published for
+  Android emulators).
+- **About → GPU Driver → A** moves the selection on: system driver, then each installed driver.
+- A driver is opened the next time the game starts. If it cannot be opened, the app falls back to the
+  system driver and says so in **Settings → Support → Export Diagnostics**.
+
+[How it works, and how to build it](docs/GPU_DRIVER.md) · `tools/gpu_driver/run_tests.sh`

@@ -14,6 +14,13 @@ Nothing listed here is the game. The game's code and data come only from the pla
 | AMD FidelityFX Super Resolution 1 | shaders in the game library (section 2) | MIT | `LICENSES/MIT-AMD-FidelityFX-FSR1.txt` |
 | Android NDK C++ runtime (libc++, libunwind) | `lib/arm64-v8a/*.so` | Apache License 2.0 with LLVM Exceptions | `LICENSES/Apache-2.0-WITH-LLVM-exception.txt` |
 | Gradle wrapper (source tree only, not in the APK) | `android/gradle/wrapper/` | Apache License 2.0 | `LICENSES/Apache-2.0.txt` |
+| libadrenotools (Billy Laws) | `lib/arm64-v8a/libhook_impl.so`, `libmain_hook.so`, `libfile_redirect_hook.so`, `libgsl_alloc_hook.so`, and linked into the loader; sources in `third_party/adrenotools/` | BSD 2-Clause | `LICENSES/BSD-2-Clause-libadrenotools.txt` |
+| liblinkernsbypass (Billy Laws) | inside the libraries above; sources in `third_party/adrenotools/lib/linkernsbypass/` | BSD 2-Clause | `LICENSES/BSD-2-Clause-liblinkernsbypass.txt` |
+
+libadrenotools is vendored with one addition of ours, `patches/adrenotools/0001-expose-driver-namespace.patch`
+(upstream https://github.com/bylaws/libadrenotools at 8fae8ce254dfc1344527e05301e43f37dea2df80). It is what loads a
+GPU driver the player chose; `docs/GPU_DRIVER.md` says what that does and does not do. A driver a player installs is
+their own file, is not distributed with the app, and keeps its own terms (a Mesa Turnip build is MIT).
 
 The app shows these notices, the GPL notice and the address of the source code (https://github.com/marcm0de/FivePocket) on its About page.
 

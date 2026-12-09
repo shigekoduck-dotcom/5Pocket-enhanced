@@ -309,6 +309,10 @@ final class LauncherScreen implements Screen, UiKit.Listener {
             about.startSelfTest();
         } else if (tab == ShellNav.ABOUT && nav.column(ShellNav.ABOUT) == ShellPages.ABOUT_CAPTURES) {
             about.copyCaptures();   // "Copy To Pictures"; does nothing when there is nothing to copy (no prompt then)
+        } else if (tab == ShellNav.ABOUT && nav.column(ShellNav.ABOUT) == ShellPages.ABOUT_GPU_DRIVER) {
+            about.nextGpuDriver();  // "Next Driver"; does nothing while no driver is installed (no prompt then)
+        } else if (tab == ShellNav.ABOUT && nav.column(ShellNav.ABOUT) == ShellPages.ABOUT_GPU_INSTALL) {
+            about.installGpuDriver();   // "Choose ZIP": Android's file chooser
         }
     }
 
@@ -442,6 +446,7 @@ final class LauncherScreen implements Screen, UiKit.Listener {
     }
 
     @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        // This screen starts nothing for a result.
+        // The driver ZIP chooser, opened from the About tab's Install GPU Driver section.
+        if (requestCode == GpuDriverRoute.CODE) about.onDriverPicked(resultCode, data);
     }
 }
