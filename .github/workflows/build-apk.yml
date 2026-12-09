@@ -73,6 +73,19 @@ jobs:
           # -PpublicTestSigned signs with a debug key so the APK installs without a signing setup.
           ./gradlew --no-daemon --stacktrace :app:assemblePublic -PpublicTestSigned
 
+      - name: Say what is in the APK
+        working-directory: editions/single-screen/android
+        run: |
+          apk=$(find app/build/outputs/apk/public -name '*.apk' | head -1)
+          echo "APK: $apk  ($(stat -c%s "$apk") bytes)"
+          echo "--- native libraries (adrenotools' hook libraries have to be here, and uncompressed,"
+          echo "    or a selected driver cannot be opened) ---"
+          unzip -l "$apk" | grep -E 'lib/|\.so' || echo "NO NATIVE LIBRARIES IN THE APK"
+          echo "--- how they are stored ---"
+          unzip -v "$apk" | grep -E '\.so' | awk '{print $7, $2, $3}' || true
+          echo "--- the ten largest entries ---"
+          unzip -l "$apk" | sort -rn | head -12
+
       - name: Collect the APK
         uses: actions/upload-artifact@v4
         with:
